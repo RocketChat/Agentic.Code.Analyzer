@@ -1,19 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INDEX_DIR, CHUNKS_PATH, MODULE_GRAPH_PATH, GENERATOR_VERSION, MODEL_TIERS } from '../src/config.js';
+import { DATA_DIR, GRAPH_DIR, OUTPUT_DIR, GENERATOR_VERSION, isIndexedSourceFile } from '../src/config.js';
 
-test('config: data/index paths are correct and GENERATOR_VERSION has been bumped', () => {
-    assert.ok(INDEX_DIR.endsWith('/data/index'), `INDEX_DIR=${INDEX_DIR}`);
-    assert.ok(CHUNKS_PATH.endsWith('/data/index/chunks.json'));
-    assert.ok(MODULE_GRAPH_PATH.endsWith('/data/index/module-graph.json'));
-    assert.equal(GENERATOR_VERSION, '11');   // bumped from '10', triggers a full-repo mapping regeneration
+test('config: paths are correct, and the version marks the artefact format', () => {
+    assert.ok(DATA_DIR.endsWith('/data'), `DATA_DIR=${DATA_DIR}`);
+    assert.ok(OUTPUT_DIR.endsWith('/output.nosync'), `OUTPUT_DIR=${OUTPUT_DIR}`);
+    assert.ok(GRAPH_DIR.endsWith('/output.nosync/graph'), `GRAPH_DIR=${GRAPH_DIR}`);
+
+    // '12' is the shard format, and the calibration marker inside keyspaceScope
+    // (`repo@extractor-v12`). It no longer invalidates a cache: buildGraph clears the graph
+    // directory and rebuilds every time without reading this.
+    assert.equal(GENERATOR_VERSION, '12');
 });
 
-test('MODEL_TIERS: the six tier values are locked', () => {
-  assert.equal(MODEL_TIERS.leaf, 'claude-haiku-4-5-20251001');
-  assert.equal(MODEL_TIERS.module, 'claude-sonnet-4-6');
-  assert.equal(MODEL_TIERS.outline, 'claude-sonnet-4-6');
-  assert.equal(MODEL_TIERS.chapter, 'claude-sonnet-4-6');
-  assert.equal(MODEL_TIERS.verify, 'claude-haiku-4-5-20251001');
-  assert.equal(MODEL_TIERS.embed, 'Xenova/bge-small-en-v1.5');
+test('isIndexedSourceFile: plain .ts / .tsx / .js pass', () => {
+    assert.equal(isIndexedSourceFile('apps/meteor/server/foo.ts'), true);
+    assert.equal(isIndexedSourceFile('apps/meteor/client/Bar.tsx'), true);
+    assert.equal(isIndexedSourceFile('apps/meteor/server/baz.js'), true);
+});
+
+test('isIndexedSourceFile: same extensions but scanDirectory-excluded patterns are rejected', () => {
+    assert.equal(isIndexedSourceFile('apps/meteor/server/foo.d.ts'), false);
+    assert.equal(isIndexedSourceFile('apps/meteor/server/foo.test.ts'), false);
+    assert.equal(isIndexedSourceFile('apps/meteor/client/Bar.spec.tsx'), false);
+    assert.equal(isIndexedSourceFile('apps/meteor/public/vendor.min.js'), false);
+});
+
+test('isIndexedSourceFile: node_modules and dist paths are rejected', () => {
+    assert.equal(isIndexedSourceFile('apps/meteor/node_modules/lib/index.ts'), false);
+    assert.equal(isIndexedSourceFile('apps/meteor/dist/bundle.js'), false);
 });
